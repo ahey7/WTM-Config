@@ -153,7 +153,7 @@ class MainActivity : AppCompatActivity() {
                 try { s?.close() } catch (_: Exception) {}
                 socket = null
                 ui.post {
-                    tvState.text = "Connection failed: this device may not support serial (SPP) - ${e.message}"
+                    tvState.text = "Connection failed"
                     setConnectedUi(false)
                 }
             }
