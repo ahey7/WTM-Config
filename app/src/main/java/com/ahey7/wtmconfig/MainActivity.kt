@@ -118,18 +118,20 @@ class MainActivity : AppCompatActivity() {
         val idx = spDevices.selectedItemPosition
         if (idx < 0 || idx >= devices.size) { toast("Select a paired device"); return }
         val dev = devices[idx]
-        tvState.text = "Connecting to ${dev.name}…"
+        val devName = try { dev.name ?: dev.address } catch (_: Exception) { dev.address }
+        tvState.text = "Connecting to $devName…"
         btnConnect.isEnabled = false
         io.execute {
+            var s: BluetoothSocket? = null
             try {
                 adapter?.cancelDiscovery()
-                val s = dev.createRfcommSocketToServiceRecord(SPP_UUID)
-                s.connect()
+                s = openSocket(dev)
                 socket = s
+                val ok = s
                 ui.post {
-                    tvState.text = "Connected to ${dev.name}"
+                    tvState.text = "Connected to $devName"
                     setConnectedUi(true)
-                    startReader(s)
+                    startReader(ok)
                     // Step 1: status  ->  Step 2: set time (triggered when status reply arrives)
                     autoSyncPending = true
                     ui.postDelayed({ send(CMD_STATUS) }, 500)
@@ -137,17 +139,45 @@ class MainActivity : AppCompatActivity() {
                         if (autoSyncPending) { autoSyncPending = false; sendTime() }
                     }, 4000)
                 }
-            } catch (e: IOException) {
+            } catch (e: Throwable) {
+                try { s?.close() } catch (_: Exception) {}
+                socket = null
                 ui.post {
-                    tvState.text = "Connection failed: ${e.message}"
+                    tvState.text = "Connection failed: this device may not support serial (SPP) - ${e.message}"
                     setConnectedUi(false)
                 }
             }
         }
     }
 
+    /** Tries 3 ways of opening a classic-Bluetooth serial socket. */
+    private fun openSocket(dev: BluetoothDevice): BluetoothSocket {
+        var last: Throwable? = null
+        val attempts = listOf<() -> BluetoothSocket>(
+            { dev.createRfcommSocketToServiceRecord(SPP_UUID) },
+            { dev.createInsecureRfcommSocketToServiceRecord(SPP_UUID) },
+            { // reflection fallback: RFCOMM channel 1
+                dev.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                    .invoke(dev, 1) as BluetoothSocket
+            }
+        )
+        for (make in attempts) {
+            var sock: BluetoothSocket? = null
+            try {
+                sock = make()
+                sock.connect()
+                return sock
+            } catch (t: Throwable) {
+                last = t
+                try { sock?.close() } catch (_: Exception) {}
+                try { Thread.sleep(300) } catch (_: InterruptedException) {}
+            }
+        }
+        throw IOException(last?.message ?: "could not connect")
+    }
+
     private fun disconnect() {
-        try { socket?.close() } catch (_: IOException) {}
+        try { socket?.close() } catch (_: Exception) {}
         socket = null
         autoSyncPending = false
         setConnectedUi(false)
@@ -180,7 +210,7 @@ class MainActivity : AppCompatActivity() {
                         i = sb.indexOf("\n")
                     }
                 }
-            } catch (_: IOException) {}
+            } catch (_: Throwable) {}
             ui.post { if (socket === s) { disconnect(); tvState.text = "Connection lost" } }
         }.start()
     }
@@ -192,7 +222,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 s.outputStream.write((cmd + EOL).toByteArray())
                 s.outputStream.flush()
-            } catch (e: IOException) {
+            } catch (e: Throwable) {
                 ui.post { toast("Send failed: ${e.message}") }
             }
         }
