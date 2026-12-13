@@ -71,9 +71,18 @@ class MainActivity : AppCompatActivity() {
         adapter = (getSystemService(BLUETOOTH_SERVICE) as BluetoothManager).adapter
         setConnectedUi(false)
 
-        btnRefresh.setOnClickListener { ensurePermissionThen { loadPaired() } }
+        btnRefresh.setOnClickListener {
+            clearMessage()
+            ensurePermissionThen { loadPaired() }
+        }
         btnConnect.setOnClickListener {
             if (socket != null) disconnect() else ensurePermissionThen { connect() }
+        }
+        spDevices.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                if (socket == null) clearMessage()
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         btnStatus.setOnClickListener { send(CMD_STATUS) }
         btnSync.setOnClickListener { sendTime() }
@@ -119,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         if (idx < 0 || idx >= devices.size) { toast("Select a paired device"); return }
         val dev = devices[idx]
         val devName = try { dev.name ?: dev.address } catch (_: Exception) { dev.address }
+        resetInfo()
         tvState.text = "Connecting to $devName…"
         btnConnect.isEnabled = false
         io.execute {
@@ -182,6 +192,20 @@ class MainActivity : AppCompatActivity() {
         autoSyncPending = false
         setConnectedUi(false)
         tvState.text = "Not connected"
+    }
+
+    private fun resetInfo() {
+        tvId.text = "ID: —"
+        tvInterval.text = "Interval: —"
+        tvTime.text = "Time sync: —"
+    }
+
+    /** Clears an old error / status text (only when not connected). */
+    private fun clearMessage() {
+        if (socket == null) {
+            tvState.text = "Not connected"
+            resetInfo()
+        }
     }
 
     private fun setConnectedUi(connected: Boolean) {
