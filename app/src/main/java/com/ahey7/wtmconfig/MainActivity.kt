@@ -511,4 +511,106 @@ class MainActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 last = t
                 try { sock?.close() } catch (_: Exception) {}
-                try { Thread.sleep(300) } catch (_: Inte
+                try { Thread.sleep(300) } catch (_: InterruptedException) {}
+            }
+        }
+        throw IOException(last?.message ?: "could not connect")
+    }
+
+    private fun disconnect() {
+        val l = link
+        link = null
+        autoSyncPending = false
+        rxBuf.setLength(0)
+        try { l?.close() } catch (_: Exception) {}
+        setConnectedUi(false)
+        tvState.text = "Not connected"
+    }
+
+    private fun setConnectedUi(connected: Boolean) {
+        btnConnect.isEnabled = true
+        btnConnect.text = if (connected) "Disconnect" else "Connect"
+        spDevices.isEnabled = !connected
+        btnRefresh.isEnabled = !connected && !scanning
+        listOf(btnStatus, btnSync, btnInterval, etInterval, etRaw, btnRaw).forEach { it.isEnabled = connected }
+    }
+
+    private fun resetInfo() {
+        tvId.text = "ID: —"
+        tvInterval.text = "Interval: —"
+        tvTime.text = "Time sync: —"
+    }
+
+    /** Clears an old error / status text (only when idle). */
+    private fun clearMessage() {
+        if (link == null && !connecting) {
+            tvState.text = "Not connected"
+            resetInfo()
+        }
+    }
+
+    private fun send(cmd: String) {
+        val l = link ?: return
+        log("> $cmd")
+        io.execute {
+            try {
+                l.write((cmd + EOL).toByteArray())
+            } catch (e: Throwable) {
+                ui.post { toast("Send failed") }
+            }
+        }
+    }
+
+    // ---------- actions ----------
+    private fun sendTime() {
+        val stamp = SimpleDateFormat("yyMMddHHmmss", Locale.US).format(Date())
+        tvTime.text = "Time sync: sending $stamp…"
+        send(String.format(CMD_SET_TIME, stamp))
+    }
+
+    private fun updateInterval() {
+        val v = etInterval.text.toString().toIntOrNull()
+        val prefix = etIntervalCmd.text.toString().trim()
+        if (prefix.isEmpty()) { etIntervalCmd.error = "Enter the command"; return }
+        if (v == null || v <= 0) { etInterval.error = "Enter minutes (> 0)"; return }
+        getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("intervalCmd2", prefix).apply()
+        send("$prefix $v")                         // only when Update is tapped
+        toast("Sent - check the Log for the reply")
+    }
+
+    // ---------- parsing ----------
+    private fun feed(text: String) {
+        rxBuf.append(text)
+        var i = rxBuf.indexOf("\n")
+        while (i >= 0) {
+            val line = rxBuf.substring(0, i).trim()
+            rxBuf.delete(0, i + 1)
+            if (line.isNotEmpty()) handleLine(line)
+            i = rxBuf.indexOf("\n")
+        }
+    }
+
+    private fun handleLine(line: String) {
+        log(line)
+        when {
+            line.startsWith("ID:", true) -> tvId.text = "ID: ${line.substringAfter(":").trim()}"
+            line.startsWith("Interval:", true) -> {
+                val value = line.substringAfter(":").trim()
+                tvInterval.text = "Interval: $value"
+                if (autoSyncPending) { autoSyncPending = false; sendTime() }
+            }
+            line.startsWith("OK: Time Set", true) -> {
+                val t = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault()).format(Date())
+                tvTime.text = "Time sync: OK ($t)"
+            }
+            line.startsWith("Err", true) -> toast(line)
+        }
+    }
+
+    private fun log(msg: String) {
+        val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        tvLog.append("$t $msg\n")
+    }
+
+    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+}
