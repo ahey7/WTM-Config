@@ -562,8 +562,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateInterval() {
         val v = etInterval.text.toString().toIntOrNull()
         if (v == null || v <= 0) { etInterval.error = "Enter minutes (> 0)"; return }
-        send(String.format(Locale.US, CMD_SET_INTERVAL, v))
-        ui.postDelayed({ send(CMD_STATUS) }, 800)   // re-read to confirm
+        send(String.format(Locale.US, CMD_SET_INTERVAL, v))   // only when Update is tapped
+        toast("Interval sent")
     }
 
     // ---------- parsing ----------
@@ -585,7 +585,6 @@ class MainActivity : AppCompatActivity() {
             line.startsWith("Interval:", true) -> {
                 val value = line.substringAfter(":").trim()
                 tvInterval.text = "Interval: $value"
-                etInterval.hint = value.filter { it.isDigit() }.ifEmpty { "minutes" }
                 if (autoSyncPending) { autoSyncPending = false; sendTime() }
             }
             line.startsWith("OK: Time Set", true) -> {
