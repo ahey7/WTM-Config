@@ -236,6 +236,7 @@ class MainActivity : AppCompatActivity() {
         const val EOL = "\r\n"                       // change to "\n" if your firmware needs it
         const val CMD_STATUS = "status"
         const val CMD_SET_TIME = "set time %s"       // %s = yyMMddHHmmss
+        const val CMD_SET_INTERVAL = "interval %d"   // %d = minutes
         const val SCAN_MS = 10_000L
     }
 
@@ -260,9 +261,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSync: Button
     private lateinit var btnInterval: Button
     private lateinit var etInterval: EditText
-    private lateinit var etIntervalCmd: EditText
-    private lateinit var etRaw: EditText
-    private lateinit var btnRaw: Button
     private lateinit var tvState: TextView
     private lateinit var tvId: TextView
     private lateinit var tvInterval: TextView
@@ -299,10 +297,6 @@ class MainActivity : AppCompatActivity() {
         btnSync = findViewById(R.id.btnSync)
         btnInterval = findViewById(R.id.btnInterval)
         etInterval = findViewById(R.id.etInterval)
-        etIntervalCmd = findViewById(R.id.etIntervalCmd)
-        etRaw = findViewById(R.id.etRaw)
-        btnRaw = findViewById(R.id.btnRaw)
-        etIntervalCmd.setText(getSharedPreferences("cfg", MODE_PRIVATE).getString("intervalCmd2", "interval"))
         tvState = findViewById(R.id.tvState)
         tvId = findViewById(R.id.tvId)
         tvInterval = findViewById(R.id.tvInterval)
@@ -332,10 +326,6 @@ class MainActivity : AppCompatActivity() {
         btnStatus.setOnClickListener { send(CMD_STATUS) }
         btnSync.setOnClickListener { sendTime() }
         btnInterval.setOnClickListener { updateInterval() }
-        btnRaw.setOnClickListener {
-            val c = etRaw.text.toString().trim()
-            if (c.isNotEmpty()) send(c)
-        }
 
         ensurePermissionThen(connectPerms()) { loadPaired() }
     }
@@ -532,7 +522,7 @@ class MainActivity : AppCompatActivity() {
         btnConnect.text = if (connected) "Disconnect" else "Connect"
         spDevices.isEnabled = !connected
         btnRefresh.isEnabled = !connected && !scanning
-        listOf(btnStatus, btnSync, btnInterval, etInterval, etRaw, btnRaw).forEach { it.isEnabled = connected }
+        listOf(btnStatus, btnSync, btnInterval, etInterval).forEach { it.isEnabled = connected }
     }
 
     private fun resetInfo() {
@@ -570,12 +560,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateInterval() {
         val v = etInterval.text.toString().toIntOrNull()
-        val prefix = etIntervalCmd.text.toString().trim()
-        if (prefix.isEmpty()) { etIntervalCmd.error = "Enter the command"; return }
         if (v == null || v <= 0) { etInterval.error = "Enter minutes (> 0)"; return }
-        getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("intervalCmd2", prefix).apply()
-        send("$prefix $v")                         // only when Update is tapped
-        toast("Sent - check the Log for the reply")
+        send(String.format(Locale.US, CMD_SET_INTERVAL, v))   // only when Update is tapped
+        toast("Interval sent")
     }
 
     // ---------- parsing ----------
