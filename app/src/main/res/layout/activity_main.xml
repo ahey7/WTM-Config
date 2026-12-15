@@ -60,9 +60,6 @@
             android:orientation="vertical" android:padding="16dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="Update interval (minutes)" android:textStyle="bold" />
-            <EditText android:id="@+id/etIntervalCmd" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:inputType="text"
-                android:hint="Command before the number" android:text="interval" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical">
                 <EditText android:id="@+id/etInterval" android:layout_width="0dp"
@@ -70,24 +67,6 @@
                     android:inputType="number" android:maxLength="5" android:hint="e.g. 120" />
                 <Button android:id="@+id/btnInterval" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="Update" />
-            </LinearLayout>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <com.google.android.material.card.MaterialCardView
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="12dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:padding="16dp">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="Send any command (for testing)" android:textStyle="bold" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <EditText android:id="@+id/etRaw" android:layout_width="0dp"
-                    android:layout_weight="1" android:layout_height="wrap_content"
-                    android:inputType="text" android:hint="e.g. help" />
-                <Button android:id="@+id/btnRaw" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:text="Send" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
