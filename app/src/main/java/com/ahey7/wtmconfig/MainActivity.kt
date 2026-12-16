@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.method.ScrollingMovementMethod
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -250,6 +251,14 @@ class MainActivity : AppCompatActivity() {
     private var scanning = false
     private var autoSyncPending = false
     private val rxBuf = StringBuilder()
+    private var lastSyncShown = ""
+    private var quietUntil = 0L          // hide log of set-time / interval replies until this time
+    // if a reply arrives without a line ending, still show it after a short pause
+    private val flushRx = Runnable {
+        val rest = rxBuf.toString().trim()
+        rxBuf.setLength(0)
+        if (rest.isNotEmpty()) handleLine(rest)
+    }
 
     private val found = LinkedHashMap<String, BluetoothDevice>()
     private var shown: List<BluetoothDevice> = emptyList()
@@ -302,6 +311,7 @@ class MainActivity : AppCompatActivity() {
         tvInterval = findViewById(R.id.tvInterval)
         tvTime = findViewById(R.id.tvTime)
         tvLog = findViewById(R.id.tvLog)
+        tvLog.movementMethod = ScrollingMovementMethod()
 
         adapter = (getSystemService(BLUETOOTH_SERVICE) as BluetoothManager).adapter
         ContextCompat.registerReceiver(
@@ -539,9 +549,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun send(cmd: String) {
+    private fun send(cmd: String, silent: Boolean = false) {
         val l = link ?: return
-        log("> $cmd")
+        if (silent) quietUntil = System.currentTimeMillis() + 1500 else log("> $cmd")
         io.execute {
             try {
                 l.write((cmd + EOL).toByteArray())
@@ -553,16 +563,18 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- actions ----------
     private fun sendTime() {
-        val stamp = SimpleDateFormat("yyMMddHHmmss", Locale.US).format(Date())
-        tvTime.text = "Time sync: sending $stamp…"
-        send(String.format(CMD_SET_TIME, stamp))
+        val now = Date()
+        lastSyncShown = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault()).format(now)
+        tvTime.text = "Time sync: sending…"
+        send(String.format(CMD_SET_TIME, SimpleDateFormat("yyMMddHHmmss", Locale.US).format(now)), silent = true)
     }
 
     private fun updateInterval() {
         val v = etInterval.text.toString().toIntOrNull()
         if (v == null || v <= 0) { etInterval.error = "Enter minutes (> 0)"; return }
-        send(String.format(Locale.US, CMD_SET_INTERVAL, v))   // only when Update is tapped
-        toast("Interval sent")
+        send(String.format(Locale.US, CMD_SET_INTERVAL, v), silent = true)   // only when Update is tapped
+        etInterval.text.clear()                                // clear the input box
+        ui.postDelayed({ send(CMD_STATUS) }, 800)              // then re-read the status
     }
 
     // ---------- parsing ----------
@@ -575,10 +587,16 @@ class MainActivity : AppCompatActivity() {
             if (line.isNotEmpty()) handleLine(line)
             i = rxBuf.indexOf("\n")
         }
+        ui.removeCallbacks(flushRx)
+        if (rxBuf.isNotEmpty()) ui.postDelayed(flushRx, 400)
     }
 
     private fun handleLine(line: String) {
-        log(line)
+        val isStatus = line.startsWith("URL:", true) || line.startsWith("ID:", true) ||
+                line.startsWith("Interval:", true)
+        val hide = line.startsWith("OK", true) ||
+                (System.currentTimeMillis() < quietUntil && !isStatus)
+        if (!hide) log(line)
         when {
             line.startsWith("ID:", true) -> tvId.text = "ID: ${line.substringAfter(":").trim()}"
             line.startsWith("Interval:", true) -> {
@@ -587,8 +605,7 @@ class MainActivity : AppCompatActivity() {
                 if (autoSyncPending) { autoSyncPending = false; sendTime() }
             }
             line.startsWith("OK: Time Set", true) -> {
-                val t = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault()).format(Date())
-                tvTime.text = "Time sync: OK ($t)"
+                tvTime.text = "Time sync: $lastSyncShown"
             }
             line.startsWith("Err", true) -> toast(line)
         }
@@ -597,6 +614,10 @@ class MainActivity : AppCompatActivity() {
     private fun log(msg: String) {
         val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         tvLog.append("$t $msg\n")
+        tvLog.post {
+            val l = tvLog.layout
+            if (l != null) tvLog.scrollTo(0, maxOf(l.getLineTop(tvLog.lineCount) - tvLog.height, 0))
+        }
     }
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
